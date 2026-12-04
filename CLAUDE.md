@@ -76,3 +76,14 @@ Optional extension: a simple demand-side elasticity on quoted volume vs price, c
 ## AI audit log
 Whenever Claude produces a bug (wrong day count, off-by-one in a schedule, bad stub, etc.), append it to
 `notes/ai_audit.md`: what it wrote, how I caught it, the fix. SUBMISSION.md section 8 needs at least one real case.
+
+## Working style (save tokens)
+- No explanations or summaries unless asked. Just write code.
+- Don't re-read files you just wrote. Don't print whole files.
+- Run tests with `python -m pytest -x -q` (stop at first failure, quiet output).
+- Fix the failing test, rerun, move on. Max 3 attempts, then stop and tell me.
+
+## Scope cut (deadline)
+- Day counts: 30/360 US, ACT/360, ACT/365F, ACT/ACT ICMA only.
+- Calendar: weekends + optional holiday list, Following / Modified Following only.
+- Skip curve.py.
