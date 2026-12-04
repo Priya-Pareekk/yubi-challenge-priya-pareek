@@ -8,11 +8,13 @@ A coupon falling on the settlement date belongs to the seller.
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from dataclasses import dataclass
 from datetime import date, datetime
 from enum import Enum
+from itertools import accumulate
 
-from bondengine.daycount import year_fraction
+from bondengine.daycount import period_year_fractions, year_fraction
 from bondengine.errors import SettlementError
 from bondengine.instrument import FixedRateBond
 from bondengine.schedule import Period, Schedule
@@ -68,46 +70,64 @@ def _check_settlement(bond: FixedRateBond, settlement: date) -> None:
         raise SettlementError(f"settlement {settlement} is not before maturity {bond.maturity}")
 
 
+def _flow_table(bond: FixedRateBond) -> tuple[tuple[date, ...], tuple[float, ...], tuple[float, ...]]:
+    """(accrual end dates, period year fractions, amounts in percent of par), built once per bond."""
+    table = bond.flow_cache
+    if table is None:
+        schedule = bond.schedule()
+        ends = tuple(p.accrual_end for p in schedule.periods)
+        periods = schedule.periods
+        fractions = tuple(
+            period_year_fractions(
+                [p.accrual_start for p in periods],
+                ends,
+                bond.day_count,
+                ref_starts=[p.ref_start for p in periods],
+                ref_ends=[p.ref_end for p in periods],
+                regular=[p.is_regular for p in periods],
+                frequency=bond.frequency,
+                eom=schedule.eom,
+            )
+        )
+        amounts = tuple(
+            100.0 * bond.coupon_rate * full + (100.0 if end == bond.maturity else 0.0)
+            for end, full in zip(ends, fractions)
+        )
+        table = (ends, fractions, amounts)
+        object.__setattr__(bond, "flow_cache", table)
+    return table
+
+
 def cash_flows(bond: FixedRateBond) -> tuple[CashFlow, ...]:
     """All coupon and redemption flows from issue, in currency units, in date order.
 
     A zero-coupon bond has only the redemption flow.
     """
-    schedule = bond.schedule()
+    periods = bond.schedule().periods
     flows: list[CashFlow] = []
-    for p in schedule.periods:
-        if bond.coupon_rate > 0:
-            amount = bond.face * bond.coupon_rate * _period_fraction(bond, schedule, p, p.accrual_end)
+    if bond.coupon_rate > 0:
+        for p, full in zip(periods, _flow_table(bond)[1]):
+            amount = bond.face * bond.coupon_rate * full
             flows.append(CashFlow(p.accrual_end, p.payment_date, amount, FlowType.COUPON))
-    last = schedule.periods[-1]
+    last = periods[-1]
     flows.append(CashFlow(last.accrual_end, last.payment_date, bond.face, FlowType.REDEMPTION))
     return tuple(flows)
 
 
-def _accrued(bond: FixedRateBond, schedule: Schedule, settlement: date) -> float:
-    period = next(p for p in schedule.periods if settlement < p.accrual_end)
+def _current_period(bond: FixedRateBond, settlement: date) -> tuple[int, float]:
+    """(index of the period containing ``settlement``, year fraction accrued in it)."""
+    index = bisect_right(_flow_table(bond)[0], settlement)
+    schedule = bond.schedule()
+    period = schedule.periods[index]
     if settlement == period.accrual_start:
-        return 0.0
-    return 100.0 * bond.coupon_rate * _period_fraction(bond, schedule, period, settlement)
+        return index, 0.0
+    return index, _period_fraction(bond, schedule, period, settlement)
 
 
-def _remaining(bond: FixedRateBond, schedule: Schedule, settlement: date) -> tuple[list[float], list[float]]:
-    times: list[float] = []
-    amounts: list[float] = []
-    time = 0.0
-    for p in schedule.periods:
-        if p.accrual_end <= settlement:
-            continue
-        full = _period_fraction(bond, schedule, p, p.accrual_end)
-        coupon = 100.0 * bond.coupon_rate * full
-        if p.accrual_start < settlement:
-            time += full - _period_fraction(bond, schedule, p, settlement)
-        else:
-            time += full
-        redemption = 100.0 if p.accrual_end == bond.maturity else 0.0
-        times.append(time)
-        amounts.append(coupon + redemption)
-    return times, amounts
+def _remaining(bond: FixedRateBond, index: int, accrued: float) -> tuple[list[float], list[float]]:
+    _, fractions, amounts = _flow_table(bond)
+    first = fractions[index] - accrued
+    return list(accumulate(fractions[index + 1 :], initial=first)), list(amounts[index:])
 
 
 def accrued_interest(bond: FixedRateBond, settlement: date) -> float:
@@ -116,7 +136,7 @@ def accrued_interest(bond: FixedRateBond, settlement: date) -> float:
     Zero on a coupon date. Raises ``SettlementError`` outside [issue, maturity).
     """
     _check_settlement(bond, settlement)
-    return _accrued(bond, bond.schedule(), settlement)
+    return 100.0 * bond.coupon_rate * _current_period(bond, settlement)[1]
 
 
 def timed_flows(bond: FixedRateBond, settlement: date) -> tuple[TimedFlow, ...]:
@@ -128,12 +148,12 @@ def timed_flows(bond: FixedRateBond, settlement: date) -> tuple[TimedFlow, ...]:
     outside [issue, maturity).
     """
     _check_settlement(bond, settlement)
-    return tuple(map(TimedFlow, *_remaining(bond, bond.schedule(), settlement)))
+    return tuple(map(TimedFlow, *_remaining(bond, *_current_period(bond, settlement))))
 
 
 def flow_arrays(bond: FixedRateBond, settlement: date) -> tuple[list[float], list[float], float]:
-    """(times in years, amounts in percent of par, accrued in percent of par) from one schedule."""
+    """(times in years, amounts in percent of par, accrued in percent of par)."""
     _check_settlement(bond, settlement)
-    schedule = bond.schedule()
-    times, amounts = _remaining(bond, schedule, settlement)
-    return times, amounts, _accrued(bond, schedule, settlement)
+    index, accrued = _current_period(bond, settlement)
+    times, amounts = _remaining(bond, index, accrued)
+    return times, amounts, 100.0 * bond.coupon_rate * accrued

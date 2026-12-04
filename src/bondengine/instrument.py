@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 
 from bondengine.calendar import WEEKENDS_ONLY, BusinessDayConvention, HolidayCalendar
@@ -41,6 +41,10 @@ class FixedRateBond:
     eom: bool = False
     business_day_convention: BusinessDayConvention = BusinessDayConvention.FOLLOWING
     stub: StubType = StubType.SHORT
+    # Per-instance caches of values derived from the (immutable) terms above.
+    _schedule: Schedule = field(init=False, repr=False, compare=False)
+    flow_cache: tuple | None = field(init=False, repr=False, compare=False)
+    """Settlement-independent cash-flow table, filled on first use by ``cashflows``."""
 
     def __post_init__(self) -> None:
         face = _finite_number("face", self.face)
@@ -71,10 +75,18 @@ class FixedRateBond:
             raise InstrumentError(f"eom must be a bool, got {self.eom!r}")
         object.__setattr__(self, "face", face)
         object.__setattr__(self, "coupon_rate", rate)
-        self.schedule()  # fail at construction, not at pricing time
+        object.__setattr__(self, "flow_cache", None)
+        # Built here so that an invalid schedule fails at construction, not at pricing time.
+        object.__setattr__(self, "_schedule", self._build_schedule())
 
     def schedule(self) -> Schedule:
-        """Coupon schedule: unadjusted accrual dates, business-day adjusted payment dates."""
+        """Coupon schedule: unadjusted accrual dates, business-day adjusted payment dates.
+
+        Generated once per instance.
+        """
+        return self._schedule
+
+    def _build_schedule(self) -> Schedule:
         return generate_schedule(
             self.issue,
             self.maturity,

@@ -16,14 +16,15 @@ PYTHON ?= $(if $(wildcard $(VENV_PY)),$(VENV_PY),$(SYS_PY))
 
 export PYTHONPATH := src
 
-.PHONY: help venv test data price bench run docker-run clean
+.PHONY: help venv test data price bench bench-full run docker-run clean
 
 help:
 	@echo "make venv       - create .venv and install pinned dev dependencies"
 	@echo "make test       - run the full pytest suite (unit, edge-case, invariant, parity)"
 	@echo "make data       - regenerate the synthetic sample data (fixed seed)"
 	@echo "make price      - price the sample data into results/"
-	@echo "make bench      - latency/throughput benchmark at 1k/10k/100k bonds"
+	@echo "make bench      - latency/throughput benchmark at 1k/10k bonds"
+	@echo "make bench-full - benchmark including 100k bonds"
 	@echo "make run        - test, data, price, bench"
 	@echo "make docker-run - build the Docker image and run it"
 
@@ -42,6 +43,9 @@ price:
 
 bench:
 	$(PYTHON) bench/benchmark.py
+
+bench-full:
+	$(PYTHON) bench/benchmark.py --sizes 1000 10000 100000
 
 run:
 	$(MAKE) test

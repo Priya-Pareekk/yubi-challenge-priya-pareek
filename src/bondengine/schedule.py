@@ -190,9 +190,11 @@ def _roll_forward(
 
 
 def _is_regular(start: date, end: date, months: int) -> bool:
-    return end in (add_months(start, months), add_months(start, months, eom=True)) or start in (
-        add_months(end, -months),
-        add_months(end, -months, eom=True),
+    return (
+        end == add_months(start, months)
+        or end == add_months(start, months, eom=True)
+        or start == add_months(end, -months)
+        or start == add_months(end, -months, eom=True)
     )
 
 

@@ -15,12 +15,13 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 import pytest
-from hypothesis import assume, given
+from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
 from bondengine.dates import add_months, is_end_of_month
-from bondengine.daycount import DayCount, day_count, year_fraction
+from bondengine.daycount import DayCount, day_count, period_year_fractions, year_fraction
 from bondengine.errors import ConventionError
+from strategies import bonds_and_settlements
 
 D = date
 
@@ -317,3 +318,26 @@ def test_add_months_eom_keeps_month_end(d: date) -> None:
     assert is_end_of_month(d)
     for n in (1, 3, 6, 12, -6, -12):
         assert is_end_of_month(add_months(d, n, eom=True))
+
+
+@settings(max_examples=200)
+@given(bonds_and_settlements())
+def test_period_fractions_match_scalar_exactly(case):
+    bond, _ = case
+    schedule = bond.schedule()
+    periods = schedule.periods
+    fast = period_year_fractions(
+        [p.accrual_start for p in periods],
+        [p.accrual_end for p in periods],
+        bond.day_count,
+        ref_starts=[p.ref_start for p in periods],
+        ref_ends=[p.ref_end for p in periods],
+        regular=[p.is_regular for p in periods],
+        frequency=bond.frequency,
+        eom=schedule.eom,
+    )
+    assert fast == [
+        year_fraction(p.accrual_start, p.accrual_end, bond.day_count, ref_start=p.ref_start,
+                      ref_end=p.ref_end, frequency=bond.frequency, eom=schedule.eom)
+        for p in periods
+    ]

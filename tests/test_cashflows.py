@@ -5,6 +5,7 @@ import pytest
 from bondengine.cashflows import FlowType, accrued_interest, cash_flows, timed_flows
 from bondengine.daycount import DayCount
 from bondengine.errors import SettlementError
+from bondengine.pricing import dirty_price
 from helpers import make_bond
 
 
@@ -57,3 +58,22 @@ def test_settlement_outside_life_rejected(settlement):
         accrued_interest(make_bond(), settlement)
     with pytest.raises(SettlementError):
         timed_flows(make_bond(), settlement)
+
+
+def test_schedule_is_built_once_per_instance(monkeypatch):
+    import dataclasses
+
+    import bondengine.instrument as instrument
+
+    bond = make_bond()
+    clone = dataclasses.replace(bond)
+    assert clone == bond and clone.schedule() is not bond.schedule()
+
+    def rebuilt(*args, **kwargs):
+        raise AssertionError("schedule rebuilt")
+
+    monkeypatch.setattr(instrument, "generate_schedule", rebuilt)
+    settlement = date(2026, 3, 4)
+    first = dirty_price(bond, settlement, 0.05)
+    assert bond.flow_cache is not None and clone.flow_cache is None
+    assert dirty_price(bond, settlement, 0.05) == first == dirty_price(clone, settlement, 0.05)

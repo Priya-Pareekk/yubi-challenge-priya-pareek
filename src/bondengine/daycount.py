@@ -23,8 +23,11 @@ gives the negative of the reversed year fraction for the ACT conventions; the
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date
 from enum import Enum
+
+import numpy as np
 
 from bondengine.dates import add_months, days_in_year, is_end_of_month
 from bondengine.errors import ConventionError
@@ -159,9 +162,11 @@ def _act_act_isda(start: date, end: date) -> float:
 
 def _is_coupon_step(a: date, b: date, months: int) -> bool:
     """True if [a, b] is exactly one coupon step, with or without the EOM rule."""
-    return b in (add_months(a, months), add_months(a, months, eom=True)) or a in (
-        add_months(b, -months),
-        add_months(b, -months, eom=True),
+    return (
+        b == add_months(a, months)
+        or b == add_months(a, months, eom=True)
+        or a == add_months(b, -months)
+        or a == add_months(b, -months, eom=True)
     )
 
 
@@ -258,3 +263,35 @@ def year_fraction(
     if convention in (DayCount.THIRTY_360_US, DayCount.THIRTY_360_ISDA, DayCount.THIRTY_E_360):
         return day_count(start, end, convention) / 360.0
     raise ConventionError(f"Not a DayCount: {convention!r}")
+
+
+def period_year_fractions(
+    starts: Sequence[date],
+    ends: Sequence[date],
+    convention: DayCount,
+    *,
+    ref_starts: Sequence[date],
+    ref_ends: Sequence[date],
+    regular: Sequence[bool],
+    frequency: int,
+    eom: bool = False,
+) -> list[float]:
+    """Year fractions (years) of whole coupon periods, bit-identical to ``year_fraction``.
+
+    The inputs are parallel sequences describing the periods of a generated
+    schedule. ACT/360 and ACT/365F are computed in one NumPy operation; a
+    regular ACT/ACT ICMA period is ``1 / frequency`` by definition; every other
+    case goes through ``year_fraction``.
+    """
+    if convention is DayCount.ACT_360 or convention is DayCount.ACT_365F:
+        basis = 360.0 if convention is DayCount.ACT_360 else 365.0
+        first = np.fromiter(map(date.toordinal, starts), np.int64, len(starts))
+        last = np.fromiter(map(date.toordinal, ends), np.int64, len(ends))
+        return ((last - first) / basis).tolist()
+    icma = convention is DayCount.ACT_ACT_ICMA
+    return [
+        1 / frequency
+        if icma and is_regular
+        else year_fraction(s, e, convention, ref_start=rs, ref_end=re, frequency=frequency, eom=eom)
+        for s, e, rs, re, is_regular in zip(starts, ends, ref_starts, ref_ends, regular)
+    ]

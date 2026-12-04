@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import os
 import platform
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,7 +23,7 @@ from bondengine.marketdata import load_market_data  # noqa: E402
 from bondengine.pricing import dirty_price, yield_from_price  # noqa: E402
 from generate_data import AS_OF, SETTLEMENT  # noqa: E402
 
-SIZES = (1_000, 10_000, 100_000)
+SIZES = (1_000, 10_000)
 SAMPLES = 5_000
 
 
@@ -41,36 +43,62 @@ def _cpu() -> str:
     return platform.processor() or platform.machine()
 
 
-def _latency(calls) -> dict[str, float]:
+def _fresh(bonds, size: int) -> list:
+    """``size`` distinct instances (cycling the sample terms), none with a filled cash-flow cache."""
+    return [replace(bonds[i % len(bonds)]) for i in range(size)]
+
+
+def _percentiles(function, calls) -> dict[str, float]:
     elapsed = []
-    for function, args in calls:
-        start = time.perf_counter_ns()
-        function(*args)
-        elapsed.append((time.perf_counter_ns() - start) / 1000.0)
+    gc.collect()
+    gc.disable()
+    try:
+        for args in calls:
+            start = time.perf_counter_ns()
+            function(*args)
+            elapsed.append((time.perf_counter_ns() - start) / 1000.0)
+    finally:
+        gc.enable()
     p50, p95, p99 = np.percentile(elapsed, (50, 95, 99))
     return {"p50_us": round(float(p50), 1), "p95_us": round(float(p95), 1), "p99_us": round(float(p99), 1)}
 
 
+def _latency(function, bonds, values) -> dict[str, dict[str, float]]:
+    """Cold: first call on a new instance. Warm: repeat calls after a warm-up pass."""
+    n = len(bonds)
+    cold = [(b, SETTLEMENT, values[i % n]) for i, b in enumerate(_fresh(bonds, SAMPLES))]
+    warm = [(bonds[i % n], SETTLEMENT, values[i % n]) for i in range(SAMPLES)]
+    result = {"cold": _percentiles(function, cold)}
+    for args in warm[:n]:
+        function(*args)
+    result["warm"] = _percentiles(function, warm)
+    return result
+
+
 def _throughput(bonds, prices, size: int) -> dict[str, float]:
-    repeats = -(-size // len(bonds))
-    universe, quotes = (bonds * repeats)[:size], (prices * repeats)[:size]
+    quotes = [prices[i % len(prices)] for i in range(size)]
     t0 = time.perf_counter()
-    batch = prepare_batch(universe, SETTLEMENT)  # no caching: every schedule is rebuilt
-    t1 = time.perf_counter()
-    batch_risk(batch, batch_yields(batch, quotes))
-    t2 = time.perf_counter()
-    return {
-        "bonds": size,
-        "prepare_s": round(t1 - t0, 3),
-        "solve_and_risk_s": round(t2 - t1, 3),
-        "bonds_per_sec": round(size / (t2 - t0)),
-        "bonds_per_sec_prepared": round(size / (t2 - t1)),
-    }
+    universe = _fresh(bonds, size)  # validation and schedule generation happen here
+    construct = time.perf_counter() - t0
+    row = {"bonds": size, "construct_s": round(construct, 3)}
+    for phase in ("cold", "warm"):
+        t0 = time.perf_counter()
+        batch = prepare_batch(universe, SETTLEMENT)
+        t1 = time.perf_counter()
+        batch_risk(batch, batch_yields(batch, quotes))
+        t2 = time.perf_counter()
+        row[f"{phase}_prepare_s"] = round(t1 - t0, 3)
+        row[f"{phase}_solve_risk_s"] = round(t2 - t1, 3)
+        row[f"{phase}_bonds_per_sec"] = round(size / (t2 - t0))
+        if phase == "cold":
+            row["end_to_end_bonds_per_sec"] = round(size / (construct + t2 - t0))
+    return row
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, default=ROOT / "results")
+    parser.add_argument("--sizes", type=int, nargs="+", default=list(SIZES))
     args = parser.parse_args()
     rows = load_market_data(ROOT / "data/sample_bonds.csv", ROOT / "data/sample_quotes.csv", AS_OF)
     bonds = [b for _, b, _ in rows]
@@ -86,31 +114,32 @@ def main() -> None:
             "platform": platform.platform(),
         },
         "latency": {
-            "price_from_yield": _latency(
-                (dirty_price, (bonds[i % n], SETTLEMENT, solved[i % n])) for i in range(SAMPLES)
-            ),
-            "yield_from_price": _latency(
-                (yield_from_price, (bonds[i % n], SETTLEMENT, prices[i % n])) for i in range(SAMPLES)
-            ),
+            "price_from_yield": _latency(dirty_price, bonds, solved),
+            "yield_from_price": _latency(yield_from_price, bonds, prices),
         },
-        "batch": [_throughput(bonds, prices, size) for size in SIZES],
+        "batch": [_throughput(bonds, prices, size) for size in args.sizes],
     }
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "benchmark.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
     env = report["environment"]
     print(f"CPU: {env['cpu']} ({env['logical_cpus']} logical) | Python {env['python']} | NumPy {env['numpy']}")
-    print(f"\n{'single bond':<20}{'p50 us':>10}{'p95 us':>10}{'p99 us':>10}")
-    for name, v in report["latency"].items():
-        print(f"{name:<20}{v['p50_us']:>10}{v['p95_us']:>10}{v['p99_us']:>10}")
+    print(f"\n{'single bond (us)':<20}{'state':<7}{'p50':>9}{'p95':>9}{'p99':>9}")
+    for name, states in report["latency"].items():
+        for state, v in states.items():
+            print(f"{name:<20}{state:<7}{v['p50_us']:>9}{v['p95_us']:>9}{v['p99_us']:>9}")
     print(
-        f"\n{'batch size':<12}{'prepare s':>11}{'solve+risk s':>14}"
-        f"{'bonds/s total':>15}{'bonds/s prepared':>18}"
+        f"\n{'batch':<8}{'state':<7}{'construct s':>12}{'prepare s':>11}{'solve+risk s':>14}"
+        f"{'bonds/s':>10}{'bonds/s incl. construct':>25}"
     )
     for r in report["batch"]:
-        print(
-            f"{r['bonds']:<12}{r['prepare_s']:>11}{r['solve_and_risk_s']:>14}"
-            f"{r['bonds_per_sec']:>15,}{r['bonds_per_sec_prepared']:>18,}"
-        )
+        for state in ("cold", "warm"):
+            cold = state == "cold"
+            print(
+                f"{r['bonds']:<8}{state:<7}{r['construct_s'] if cold else '-':>12}"
+                f"{r[f'{state}_prepare_s']:>11}{r[f'{state}_solve_risk_s']:>14}"
+                f"{r[f'{state}_bonds_per_sec']:>10,}"
+                f"{format(r['end_to_end_bonds_per_sec'], ',') if cold else '-':>25}"
+            )
 
 
 if __name__ == "__main__":

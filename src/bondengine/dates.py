@@ -5,6 +5,8 @@ from __future__ import annotations
 import calendar as _stdcal
 from datetime import date
 
+_MONTH_DAYS = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+
 
 def is_leap_year(year: int) -> bool:
     """True if ``year`` is a Gregorian leap year."""
@@ -18,7 +20,11 @@ def days_in_year(year: int) -> int:
 
 def days_in_month(year: int, month: int) -> int:
     """Number of calendar days in the given month (28..31)."""
-    return _stdcal.monthrange(year, month)[1]
+    if month == 2:
+        return 29 if _stdcal.isleap(year) else 28
+    if not 1 <= month <= 12:
+        raise ValueError(f"month must be in 1..12, got {month}")
+    return _MONTH_DAYS[month - 1]
 
 
 def end_of_month(d: date) -> date:
