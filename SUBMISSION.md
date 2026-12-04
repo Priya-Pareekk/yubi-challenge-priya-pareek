@@ -2,7 +2,7 @@
 **Candidate Name:** Priya Pareek
 **Institution & Roll Identifier:** VIT-AP University | 23BCE9243
 **GitHub Repository Link:** https://github.com/Priya-Pareekk/yubi-challenge-priya-pareek
-**Target Commit Hash:** [SHA]
+**Target Commit Hash:** 197f0472893d0806d1b368d007dc7a304707c0b2
 
 ## 1. Problem Definition
 Build a deterministic engine that turns fixed-rate bond term sheets and market quotes into prices, yields and risk. It must follow market conventions exactly, reject bad input loudly and stay fast across thousands of bonds.
