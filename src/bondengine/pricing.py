@@ -187,9 +187,10 @@ def yield_from_price(
         # Price falls with yield: walk each end outward until it brackets.
         low, high = -0.5 * f, 1.0
         for _ in range(60):
-            if residual(low) >= 0:
+            closer = -f + (low + f) / 2.0
+            if residual(low) >= 0 or closer <= -f:  # never reach -f itself
                 break
-            low = -f + (low + f) / 2.0
+            low = closer
         for _ in range(60):
             if residual(high) <= 0:
                 break

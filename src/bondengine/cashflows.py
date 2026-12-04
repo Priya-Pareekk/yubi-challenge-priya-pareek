@@ -58,6 +58,7 @@ def _period_fraction(bond: FixedRateBond, schedule: Schedule, period: Period, en
         ref_end=period.ref_end,
         frequency=bond.frequency,
         eom=schedule.eom,
+        roll_day=period.roll_day,
     )
 
 
@@ -87,6 +88,7 @@ def _flow_table(bond: FixedRateBond) -> tuple[tuple[date, ...], tuple[float, ...
                 regular=[p.is_regular for p in periods],
                 frequency=bond.frequency,
                 eom=schedule.eom,
+                roll_days=[p.roll_day for p in periods],
             )
         )
         amounts = tuple(

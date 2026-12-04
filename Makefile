@@ -6,9 +6,16 @@ IMAGE ?= bondengine:latest
 ifeq ($(OS),Windows_NT)
 VENV_PY := .venv/Scripts/python.exe
 SYS_PY := python
+# Stop Git Bash from rewriting the container path in --mount.
+export MSYS_NO_PATHCONV := 1
+DOCKER_USER :=
+MKDIR_RESULTS := $(SYS_PY) -c "import os; os.makedirs('results', exist_ok=True)"
 else
 VENV_PY := .venv/bin/python
 SYS_PY := python3
+# Run as the host user so the bind-mounted results/ is writable and host-owned.
+DOCKER_USER := --user $(shell id -u):$(shell id -g)
+MKDIR_RESULTS := mkdir -p results
 endif
 
 # Prefer the project venv; fall back to the system interpreter on PATH (e.g. inside Docker).
@@ -25,7 +32,7 @@ help:
 	@echo "make price      - price the sample data into results/"
 	@echo "make bench      - latency/throughput benchmark at 1k/10k bonds"
 	@echo "make bench-full - benchmark including 100k bonds"
-	@echo "make run        - build the Docker image; test, data, price, bench inside it"
+	@echo "make run        - build the Docker image; test, data, price, bench; outputs in results/"
 	@echo "make local      - the same pipeline on the local interpreter"
 
 venv:
@@ -49,7 +56,8 @@ bench-full:
 
 run:
 	docker build -t $(IMAGE) .
-	docker run --rm $(IMAGE)
+	$(MKDIR_RESULTS)
+	docker run --rm $(DOCKER_USER) --mount "type=bind,source=$(CURDIR)/results,target=/app/results" $(IMAGE)
 
 local:
 	$(MAKE) test

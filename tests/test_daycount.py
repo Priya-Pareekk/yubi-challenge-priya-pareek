@@ -335,9 +335,10 @@ def test_period_fractions_match_scalar_exactly(case):
         regular=[p.is_regular for p in periods],
         frequency=bond.frequency,
         eom=schedule.eom,
+        roll_days=[p.roll_day for p in periods],
     )
     assert fast == [
         year_fraction(p.accrual_start, p.accrual_end, bond.day_count, ref_start=p.ref_start,
-                      ref_end=p.ref_end, frequency=bond.frequency, eom=schedule.eom)
+                      ref_end=p.ref_end, frequency=bond.frequency, eom=schedule.eom, roll_day=p.roll_day)
         for p in periods
     ]

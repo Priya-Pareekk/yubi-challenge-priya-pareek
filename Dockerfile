@@ -10,7 +10,7 @@ RUN pip install --only-binary=:all: -r requirements-dev.lock
 
 COPY . .
 
-RUN useradd --create-home --uid 10001 appuser     && mkdir -p results     && chown -R appuser:appuser data results
+RUN useradd --create-home --uid 10001 appuser     && mkdir -p results     && chown -R appuser:appuser data results     && chmod -R a+rwX data results
 USER appuser
 
 # Tests (parity included), data generation, pricing, benchmark.

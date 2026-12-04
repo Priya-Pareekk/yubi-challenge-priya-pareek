@@ -22,7 +22,7 @@ from datetime import date
 from enum import Enum
 
 from bondengine.calendar import WEEKENDS_ONLY, BusinessDayConvention, HolidayCalendar
-from bondengine.dates import add_months, is_end_of_month
+from bondengine.dates import add_months, days_in_month, is_end_of_month
 from bondengine.errors import ScheduleError
 
 VALID_FREQUENCIES: frozenset[int] = frozenset({1, 2, 4, 12})
@@ -52,6 +52,8 @@ class Period:
     business-day adjusted ``accrual_end``. ``ref_start``/``ref_end`` is the
     regular coupon period used by ACT/ACT ICMA: the period itself when regular,
     otherwise the notional regular period anchored on the stub's roll date.
+    ``roll_day`` is the nominal day of month of the roll, which exceeds
+    ``ref_end.day`` where a short month clamps it.
     """
 
     accrual_start: date
@@ -60,6 +62,7 @@ class Period:
     ref_start: date
     ref_end: date
     is_regular: bool
+    roll_day: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,13 +192,10 @@ def _roll_forward(
     return ascending, use_eom
 
 
-def _is_regular(start: date, end: date, months: int) -> bool:
-    return (
-        end == add_months(start, months)
-        or end == add_months(start, months, eom=True)
-        or start == add_months(end, -months)
-        or start == add_months(end, -months, eom=True)
-    )
+def _roll_day(d: date, anchor: date) -> int:
+    """Nominal roll day at coupon date ``d``: the anchor's, unless ``d`` is off its grid."""
+    on_grid = d.day == min(anchor.day, days_in_month(d.year, d.month))
+    return anchor.day if on_grid else d.day
 
 
 def generate_schedule(
@@ -254,23 +254,26 @@ def generate_schedule(
             raise ScheduleError(f"coupon dates collapse after business-day adjustment: {a} >= {b}")
 
     last = len(dates) - 2
+    if rule is DateGenerationRule.BACKWARD:
+        anchor = maturity if next_to_last_date is None else next_to_last_date
+    else:
+        anchor = effective if first_date is None else first_date
     periods: list[Period] = []
     for i, (s, e) in enumerate(zip(dates, dates[1:])):
-        if _is_regular(s, e, months):
-            ref_start, ref_end = s, e
-            regular = True
+        # A back stub (last period when rolling forward, or after an explicit
+        # next_to_last_date) is anchored on its start date; any other period
+        # is anchored on its end date. It is regular only if the other end is
+        # exactly one step away on the roll grid.
+        back = i == last and (rule is DateGenerationRule.FORWARD or next_to_last_date is not None)
+        roll_day = _roll_day(s if back else e, anchor)
+        if back:
+            ref_start, ref_end = s, add_months(s, months, used_eom, roll_day)
+            regular = e == ref_end
         else:
-            regular = False
-            # A back stub (last period when rolling forward, or after an explicit
-            # next_to_last_date) is anchored on its start date; any other
-            # irregular period (front stub) is anchored on its end date.
-            back_stub = i == last and (
-                rule is DateGenerationRule.FORWARD or next_to_last_date is not None
-            )
-            if back_stub:
-                ref_start, ref_end = s, add_months(s, months, used_eom)
-            else:
-                ref_start, ref_end = add_months(e, -months, used_eom), e
+            ref_start, ref_end = add_months(e, -months, used_eom, roll_day), e
+            regular = s == ref_start
+        if regular:
+            ref_start, ref_end = s, e
         periods.append(
             Period(
                 accrual_start=s,
@@ -279,6 +282,7 @@ def generate_schedule(
                 ref_start=ref_start,
                 ref_end=ref_end,
                 is_regular=regular,
+                roll_day=roll_day,
             )
         )
 

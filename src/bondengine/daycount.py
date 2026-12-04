@@ -177,6 +177,7 @@ def _act_act_icma(
     ref_end: date | None,
     frequency: int | None,
     eom: bool,
+    roll_day: int | None,
 ) -> float:
     if type(frequency) is not int or frequency not in _VALID_FREQUENCIES:
         raise ConventionError(
@@ -192,7 +193,7 @@ def _act_act_icma(
     if start == end:
         return 0.0
     if start > end:
-        return -_act_act_icma(end, start, ref_start, ref_end, frequency, eom)
+        return -_act_act_icma(end, start, ref_start, ref_end, frequency, eom, roll_day)
 
     # Quasi-coupon boundaries covering [start, end]. Dates before the reference
     # period are stepped back from ref_end (anchor of a front stub); dates after
@@ -202,11 +203,11 @@ def _act_act_icma(
     bounds = [ref_start, ref_end]
     k = 2
     while bounds[0] > start:
-        bounds.insert(0, add_months(ref_end, -k * months, eom))
+        bounds.insert(0, add_months(ref_end, -k * months, eom, roll_day))
         k += 1
     k = 2
     while bounds[-1] < end:
-        bounds.append(add_months(ref_start, k * months, eom))
+        bounds.append(add_months(ref_start, k * months, eom, roll_day))
         k += 1
 
     # ICMA Rule 251: each quasi-period contributes overlap_days / period_days
@@ -237,6 +238,7 @@ def year_fraction(
     ref_end: date | None = None,
     frequency: int | None = None,
     eom: bool = False,
+    roll_day: int | None = None,
 ) -> float:
     """Year fraction between ``start`` and ``end`` under ``convention``, in years.
 
@@ -246,14 +248,16 @@ def year_fraction(
     regular period anchored on the stub's coupon date (``Schedule.periods``
     provides it). ``frequency`` is coupons per year (1, 2, 4 or 12). ``eom``
     selects the end-of-month roll when the quasi-coupon dates outside the
-    reference period are generated (long stubs). For a regular period the ICMA
+    reference period are generated (long stubs); ``roll_day`` is the nominal day
+    of month of those dates when the reference dates are clamped by a short
+    month (``Period.roll_day``). For a regular period the ICMA
     result is exactly ``1 / frequency``.
 
     Raises ``ConventionError`` for unknown conventions or missing/inconsistent
     ICMA inputs.
     """
     if convention is DayCount.ACT_ACT_ICMA:
-        return _act_act_icma(start, end, ref_start, ref_end, frequency, eom)
+        return _act_act_icma(start, end, ref_start, ref_end, frequency, eom, roll_day)
     if convention is DayCount.ACT_ACT_ISDA:
         return _act_act_isda(start, end)
     if convention is DayCount.ACT_360:
@@ -275,6 +279,7 @@ def period_year_fractions(
     regular: Sequence[bool],
     frequency: int,
     eom: bool = False,
+    roll_days: Sequence[int | None],
 ) -> list[float]:
     """Year fractions (years) of whole coupon periods, bit-identical to ``year_fraction``.
 
@@ -292,6 +297,8 @@ def period_year_fractions(
     return [
         1 / frequency
         if icma and is_regular
-        else year_fraction(s, e, convention, ref_start=rs, ref_end=re, frequency=frequency, eom=eom)
-        for s, e, rs, re, is_regular in zip(starts, ends, ref_starts, ref_ends, regular)
+        else year_fraction(
+            s, e, convention, ref_start=rs, ref_end=re, frequency=frequency, eom=eom, roll_day=day
+        )
+        for s, e, rs, re, is_regular, day in zip(starts, ends, ref_starts, ref_ends, regular, roll_days)
     ]
