@@ -5,12 +5,14 @@ IMAGE ?= bondengine:latest
 
 ifeq ($(OS),Windows_NT)
 VENV_PY := .venv/Scripts/python.exe
+SYS_PY := python
 else
 VENV_PY := .venv/bin/python
+SYS_PY := python3
 endif
 
-# Prefer the project venv; fall back to whatever `python` is on PATH (e.g. inside Docker).
-PYTHON ?= $(if $(wildcard $(VENV_PY)),$(VENV_PY),python)
+# Prefer the project venv; fall back to the system interpreter on PATH (e.g. inside Docker).
+PYTHON ?= $(if $(wildcard $(VENV_PY)),$(VENV_PY),$(SYS_PY))
 
 .PHONY: help venv test run bench clean
 
@@ -21,8 +23,7 @@ help:
 	@echo "make bench  - latency/throughput benchmark at 1k/10k/100k bonds"
 
 venv:
-	python -m venv .venv
-	$(VENV_PY) -m pip install --upgrade pip
+	$(SYS_PY) -m venv .venv
 	$(VENV_PY) -m pip install -r requirements-dev.lock
 
 test:

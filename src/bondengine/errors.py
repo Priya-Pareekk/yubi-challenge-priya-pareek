@@ -19,3 +19,19 @@ class CalendarError(BondEngineError, ValueError):
 
 class ScheduleError(BondEngineError, ValueError):
     """Coupon schedule cannot be generated from the given term-sheet dates."""
+
+
+class InstrumentError(BondEngineError, ValueError):
+    """Invalid instrument / term-sheet field."""
+
+
+class SettlementError(BondEngineError, ValueError):
+    """Settlement date outside the bond's life (before issue, or on/after maturity)."""
+
+
+class PricingError(BondEngineError, ValueError):
+    """Yield or price outside the domain on which pricing is defined."""
+
+
+class ConvergenceError(BondEngineError, ArithmeticError):
+    """The yield solver did not converge within its iteration bounds."""

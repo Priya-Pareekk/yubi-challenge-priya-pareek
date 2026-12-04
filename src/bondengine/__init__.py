@@ -8,13 +8,21 @@ Conventions used across the package:
 """
 
 from bondengine.calendar import BusinessDayConvention, HolidayCalendar, WEEKENDS_ONLY
+from bondengine.cashflows import CashFlow, FlowType, accrued_interest, cash_flows, timed_flows
 from bondengine.daycount import DayCount, day_count, year_fraction
 from bondengine.errors import (
     BondEngineError,
     CalendarError,
+    ConvergenceError,
     ConventionError,
+    InstrumentError,
+    PricingError,
     ScheduleError,
+    SettlementError,
 )
+from bondengine.instrument import FixedRateBond
+from bondengine.pricing import clean_price, dirty_price, yield_from_price
+from bondengine.risk import RiskMeasures, risk_measures
 from bondengine.schedule import (
     DateGenerationRule,
     Period,
@@ -28,7 +36,22 @@ __all__ = [
     "BondEngineError",
     "BusinessDayConvention",
     "CalendarError",
+    "CashFlow",
+    "ConvergenceError",
     "ConventionError",
+    "FixedRateBond",
+    "FlowType",
+    "InstrumentError",
+    "PricingError",
+    "RiskMeasures",
+    "SettlementError",
+    "accrued_interest",
+    "cash_flows",
+    "clean_price",
+    "dirty_price",
+    "risk_measures",
+    "timed_flows",
+    "yield_from_price",
     "DateGenerationRule",
     "DayCount",
     "HolidayCalendar",
