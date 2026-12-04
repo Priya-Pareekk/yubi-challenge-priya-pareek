@@ -17,6 +17,7 @@ htmlcov/
 
 # Outputs
 out/
+results/
 *.log
 
 # OS / editor

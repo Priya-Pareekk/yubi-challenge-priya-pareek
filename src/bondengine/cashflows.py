@@ -84,30 +84,16 @@ def cash_flows(bond: FixedRateBond) -> tuple[CashFlow, ...]:
     return tuple(flows)
 
 
-def accrued_interest(bond: FixedRateBond, settlement: date) -> float:
-    """Accrued interest at ``settlement`` as percent of par, under the bond's day count.
-
-    Zero on a coupon date. Raises ``SettlementError`` outside [issue, maturity).
-    """
-    _check_settlement(bond, settlement)
-    schedule = bond.schedule()
+def _accrued(bond: FixedRateBond, schedule: Schedule, settlement: date) -> float:
     period = next(p for p in schedule.periods if settlement < p.accrual_end)
     if settlement == period.accrual_start:
         return 0.0
     return 100.0 * bond.coupon_rate * _period_fraction(bond, schedule, period, settlement)
 
 
-def timed_flows(bond: FixedRateBond, settlement: date) -> tuple[TimedFlow, ...]:
-    """Remaining flows (percent of par) with discounting times (years) from ``settlement``.
-
-    The time to the end of the current period is its full year fraction less
-    the accrued year fraction; each later period adds its own year fraction.
-    Times use unadjusted dates (street convention). Raises ``SettlementError``
-    outside [issue, maturity).
-    """
-    _check_settlement(bond, settlement)
-    schedule = bond.schedule()
-    flows: list[TimedFlow] = []
+def _remaining(bond: FixedRateBond, schedule: Schedule, settlement: date) -> tuple[list[float], list[float]]:
+    times: list[float] = []
+    amounts: list[float] = []
     time = 0.0
     for p in schedule.periods:
         if p.accrual_end <= settlement:
@@ -119,5 +105,35 @@ def timed_flows(bond: FixedRateBond, settlement: date) -> tuple[TimedFlow, ...]:
         else:
             time += full
         redemption = 100.0 if p.accrual_end == bond.maturity else 0.0
-        flows.append(TimedFlow(time, coupon + redemption))
-    return tuple(flows)
+        times.append(time)
+        amounts.append(coupon + redemption)
+    return times, amounts
+
+
+def accrued_interest(bond: FixedRateBond, settlement: date) -> float:
+    """Accrued interest at ``settlement`` as percent of par, under the bond's day count.
+
+    Zero on a coupon date. Raises ``SettlementError`` outside [issue, maturity).
+    """
+    _check_settlement(bond, settlement)
+    return _accrued(bond, bond.schedule(), settlement)
+
+
+def timed_flows(bond: FixedRateBond, settlement: date) -> tuple[TimedFlow, ...]:
+    """Remaining flows (percent of par) with discounting times (years) from ``settlement``.
+
+    The time to the end of the current period is its full year fraction less
+    the accrued year fraction; each later period adds its own year fraction.
+    Times use unadjusted dates (street convention). Raises ``SettlementError``
+    outside [issue, maturity).
+    """
+    _check_settlement(bond, settlement)
+    return tuple(map(TimedFlow, *_remaining(bond, bond.schedule(), settlement)))
+
+
+def flow_arrays(bond: FixedRateBond, settlement: date) -> tuple[list[float], list[float], float]:
+    """(times in years, amounts in percent of par, accrued in percent of par) from one schedule."""
+    _check_settlement(bond, settlement)
+    schedule = bond.schedule()
+    times, amounts = _remaining(bond, schedule, settlement)
+    return times, amounts, _accrued(bond, schedule, settlement)

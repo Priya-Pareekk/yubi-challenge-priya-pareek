@@ -14,13 +14,18 @@ endif
 # Prefer the project venv; fall back to the system interpreter on PATH (e.g. inside Docker).
 PYTHON ?= $(if $(wildcard $(VENV_PY)),$(VENV_PY),$(SYS_PY))
 
-.PHONY: help venv test run bench clean
+export PYTHONPATH := src
+
+.PHONY: help venv test data price bench run docker-run clean
 
 help:
-	@echo "make venv   - create .venv and install pinned dev dependencies"
-	@echo "make test   - run the full pytest suite (unit, edge-case, invariant, parity)"
-	@echo "make run    - build the Docker image and run the pipeline on sample data"
-	@echo "make bench  - latency/throughput benchmark at 1k/10k/100k bonds"
+	@echo "make venv       - create .venv and install pinned dev dependencies"
+	@echo "make test       - run the full pytest suite (unit, edge-case, invariant, parity)"
+	@echo "make data       - regenerate the synthetic sample data (fixed seed)"
+	@echo "make price      - price the sample data into results/"
+	@echo "make bench      - latency/throughput benchmark at 1k/10k/100k bonds"
+	@echo "make run        - test, data, price, bench"
+	@echo "make docker-run - build the Docker image and run it"
 
 venv:
 	$(SYS_PY) -m venv .venv
@@ -29,12 +34,24 @@ venv:
 test:
 	$(PYTHON) -m pytest
 
-run:
-	docker build -t $(IMAGE) .
-	docker run --rm $(IMAGE)
+data:
+	$(PYTHON) scripts/generate_data.py
+
+price:
+	$(PYTHON) -m bondengine price --bonds data/sample_bonds.csv --quotes data/sample_quotes.csv --out results/
 
 bench:
 	$(PYTHON) bench/benchmark.py
 
+run:
+	$(MAKE) test
+	$(MAKE) data
+	$(MAKE) price
+	$(MAKE) bench
+
+docker-run:
+	docker build -t $(IMAGE) .
+	docker run --rm $(IMAGE)
+
 clean:
-	$(PYTHON) -c "import shutil; [shutil.rmtree(p, ignore_errors=True) for p in ('.pytest_cache', '.hypothesis', 'build', 'dist')]"
+	$(PYTHON) -c "import shutil; [shutil.rmtree(p, ignore_errors=True) for p in ('.pytest_cache', '.hypothesis', 'build', 'dist', 'results')]"

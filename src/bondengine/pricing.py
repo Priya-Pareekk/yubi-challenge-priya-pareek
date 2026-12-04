@@ -10,13 +10,15 @@ import math
 from collections.abc import Callable, Sequence
 from datetime import date
 
+import numpy as np
+
 from bondengine.cashflows import TimedFlow, accrued_interest, timed_flows
 from bondengine.errors import ConvergenceError, PricingError
 from bondengine.instrument import FixedRateBond
 
 MAX_NEWTON_ITERATIONS = 50
 MAX_BRENT_ITERATIONS = 200
-_PRICE_TOL = 1e-12  # relative to max(1, price)
+PRICE_TOL = 1e-12  # relative to max(1, price)
 _ACCEPT_TOL = 1e-10  # largest relative residual accepted from either solver
 _EPS = 2.220446049250313e-16
 
@@ -27,14 +29,26 @@ def check_yield(y: float, frequency: int) -> None:
         raise PricingError(f"yield must be finite and greater than {-frequency}, got {y!r}")
 
 
+def discount(times: np.ndarray, amounts: np.ndarray, y, frequency) -> np.ndarray:
+    """Discounting kernel shared by the single-bond and batch paths.
+
+    ``times`` in years, ``amounts`` in percent of par, ``y`` annual decimal
+    yield; ``y`` and ``frequency`` are scalars or arrays aligned with ``times``.
+    Overflow gives non-finite entries; callers must check.
+    """
+    with np.errstate(over="ignore", invalid="ignore"):
+        return amounts * np.exp(-frequency * times * np.log1p(y / frequency))
+
+
 def present_values(flows: Sequence[TimedFlow], y: float, frequency: int) -> list[float]:
     """Present value (percent of par) of each flow at decimal yield ``y``."""
     check_yield(y, frequency)
-    log_base = math.log1p(y / frequency)
-    try:
-        return [f.amount * math.exp(-frequency * f.time * log_base) for f in flows]
-    except OverflowError:
-        raise PricingError(f"price overflows at yield {y!r}") from None
+    times = np.array([f.time for f in flows], dtype=np.float64)
+    amounts = np.array([f.amount for f in flows], dtype=np.float64)
+    pvs = discount(times, amounts, float(y), float(frequency))
+    if not np.isfinite(pvs).all():
+        raise PricingError(f"price overflows at yield {y!r}")
+    return pvs.tolist()
 
 
 def _price_and_slope(flows: Sequence[TimedFlow], y: float, frequency: int) -> tuple[float, float]:
@@ -154,7 +168,7 @@ def yield_from_price(
         raise ConvergenceError("price does not depend on yield: no discounting time remains")
     f = bond.frequency
     scale = max(1.0, target)
-    tol = _PRICE_TOL * scale
+    tol = PRICE_TOL * scale
 
     def value_and_slope(y: float) -> tuple[float, float]:
         value, slope = _price_and_slope(flows, y, f)
