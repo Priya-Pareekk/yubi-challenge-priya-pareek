@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fixed-Rate Bond Pricing</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/styles.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="masthead">
+  <p class="kicker">Fixed income · Analytics</p>
+  <h1>Fixed-Rate Bond Pricing</h1>
+  <p class="standfirst">Term sheet to price, yield and risk. Prices are percent of par.</p>
+  <nav aria-label="Sections">
+    <a href="#pricing">Term sheet</a><a href="#flows">Cash flows</a><a href="#curve">Price and yield</a><a href="#batch">Batch</a><a href="#checks">Invariants</a>
+  </nav>
+</header>
+<main id="main">
+<section id="pricing" aria-labelledby="h-pricing">
+  <h2 id="h-pricing">Term sheet</h2>
+  <div class="split">
+    <form id="terms" novalidate>
+      <fieldset>
+        <legend>Instrument</legend>
+        <label>Face value <input name="face" type="number" step="any" value="100"></label>
+        <label>Coupon, % a year <input name="coupon" type="number" step="any" value="5"></label>
+        <label>Frequency
+          <select name="frequency"><option value="1">Annual</option><option value="2" selected>Semi-annual</option><option value="4">Quarterly</option><option value="12">Monthly</option></select></label>
+        <label>Day count
+          <select name="day_count"><option>30/360 US</option><option>ACT/360</option><option>ACT/365F</option><option>ACT/ACT ICMA</option></select></label>
+        <label>Issue date <input name="issue_date" type="date" value="2024-01-15"></label>
+        <label>Maturity date <input name="maturity_date" type="date" value="2034-01-15"></label>
+        <label>Business-day rule
+          <select name="business_day_convention"><option>Following</option><option>Modified Following</option></select></label>
+        <label>Stub <select name="stub"><option>Short</option><option>Long</option></select></label>
+        <label class="wide">Holidays, comma-separated YYYY-MM-DD (optional) <input name="holidays" type="text"></label>
+        <label class="check wide"><input name="eom" type="checkbox"> End-of-month roll</label>
+      </fieldset>
+      <fieldset>
+        <legend>Quote</legend>
+        <label>Settlement date <input name="settlement" type="date" value="2026-04-20"></label>
+        <label>Quoted as <select name="basis"><option value="yield">Yield</option><option value="clean_price">Clean price</option></select></label>
+        <label class="wide"><span id="quote-label">Yield, %</span> <input name="quote" type="number" step="any" value="6"></label>
+      </fieldset>
+      <button type="submit">Price bond</button>
+    </form>
+    <aside class="card" aria-labelledby="h-result">
+      <h3 id="h-result">Valuation</h3>
+      <p id="error" class="error" role="alert" hidden></p>
+      <table id="result" aria-live="polite">
+        <tbody>
+          <tr class="lead"><th scope="row">Clean price</th><td data-k="clean_price" data-d="6">–</td></tr>
+          <tr><th scope="row">Accrued interest</th><td data-k="accrued" data-d="6">–</td></tr>
+          <tr><th scope="row">Dirty price</th><td data-k="dirty_price" data-d="6">–</td></tr>
+          <tr><th scope="row">Settlement amount</th><td data-k="dirty_amount" data-d="2">–</td></tr>
+          <tr class="lead"><th scope="row">Yield to maturity, %</th><td data-k="yield" data-d="6" data-x="100">–</td></tr>
+          <tr><th scope="row">Macaulay duration, years</th><td data-k="macaulay_duration" data-d="6">–</td></tr>
+          <tr><th scope="row">Modified duration</th><td data-k="modified_duration" data-d="6">–</td></tr>
+          <tr><th scope="row">Convexity</th><td data-k="convexity" data-d="6">–</td></tr>
+          <tr><th scope="row">DV01, points of par</th><td data-k="dv01" data-d="6">–</td></tr>
+          <tr><th scope="row">Yield elasticity of price</th><td data-k="yield_elasticity" data-d="6">–</td></tr>
+        </tbody>
+      </table>
+      <p class="note">Elasticity is (dP/P)/(dy/y) = −modified duration × yield.</p>
+    </aside>
+  </div>
+</section>
+
+<section id="flows" aria-labelledby="h-flows">
+  <h2 id="h-flows">Cash-flow timeline</h2>
+  <figure><div id="timeline" class="chart"></div><figcaption>Payments in currency units, square-root scale. Filled bars remain after settlement; outlined bars are past. Redemption is in oxblood.</figcaption></figure>
+  <details><summary>Schedule table</summary>
+    <div class="scroll" tabindex="0"><table id="flow-table" class="data"><thead><tr><th scope="col">Accrual end</th><th scope="col">Payment date</th><th scope="col">Type</th><th scope="col">Amount</th><th scope="col">Years</th><th scope="col">PV on date, % of par</th></tr></thead><tbody></tbody></table></div>
+  </details>
+</section>
+
+<section id="curve" aria-labelledby="h-curve">
+  <h2 id="h-curve">Price and yield</h2>
+  <figure><div id="curve-chart" class="chart"></div><figcaption><span class="key"></span>Dirty price <span class="key key-tangent"></span>Duration tangent at the quoted yield. The gap between them is convexity.</figcaption></figure>
+</section>
+
+<section id="batch" aria-labelledby="h-batch">
+  <h2 id="h-batch">Batch pricing</h2>
+  <form id="batch-form" class="row">
+    <label>Term sheets CSV <input type="file" name="bonds" accept=".csv,text/csv" required></label>
+    <label>Quotes CSV <input type="file" name="quotes" accept=".csv,text/csv" required></label>
+    <label>Settlement (optional) <input type="date" name="settlement"></label>
+    <button type="submit">Run batch</button>
+  </form>
+  <p id="batch-status" role="status"></p>
+  <p><a id="download" download="prices.csv" hidden>Download results CSV</a></p>
+  <div class="scroll" tabindex="0" id="batch-wrap" hidden><table id="batch-table" class="data"><thead></thead><tbody></tbody></table></div>
+</section>
+
+<section id="checks" aria-labelledby="h-checks">
+  <h2 id="h-checks">Invariants</h2>
+  <p id="check-summary" role="status">Running checks.</p>
+  <div class="scroll tall" tabindex="0"><table id="check-table" class="data"><thead><tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col">Value</th><th scope="col">Tolerance</th><th scope="col">Measure</th></tr></thead><tbody></tbody></table></div>
+  <button type="button" id="rerun">Run again</button>
+</section>
+</main>
+<footer><p>Deterministic float64 engine. Sample data is synthetic.</p></footer>
+</body>
+</html>

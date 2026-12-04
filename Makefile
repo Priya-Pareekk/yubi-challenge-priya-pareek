@@ -23,7 +23,7 @@ PYTHON ?= $(if $(wildcard $(VENV_PY)),$(VENV_PY),$(SYS_PY))
 
 export PYTHONPATH := src
 
-.PHONY: help venv test data price bench bench-full run local clean
+.PHONY: help venv test data price bench bench-full run ui local clean
 
 help:
 	@echo "make venv       - create .venv and install pinned dev dependencies"
@@ -33,6 +33,7 @@ help:
 	@echo "make bench      - latency/throughput benchmark at 1k/10k bonds"
 	@echo "make bench-full - benchmark including 100k bonds"
 	@echo "make run        - build the Docker image; test, data, price, bench; outputs in results/"
+	@echo "make ui         - build the Docker image and serve the web UI on http://localhost:8000"
 	@echo "make local      - the same pipeline on the local interpreter"
 
 venv:
@@ -58,6 +59,10 @@ run:
 	docker build -t $(IMAGE) .
 	$(MKDIR_RESULTS)
 	docker run --rm $(DOCKER_USER) --mount "type=bind,source=$(CURDIR)/results,target=/app/results" $(IMAGE)
+
+ui:
+	docker build -t $(IMAGE) .
+	docker run --rm --init -p 127.0.0.1:8000:8000 $(IMAGE) python -m uvicorn bondengine.api:app --host 0.0.0.0 --port 8000
 
 local:
 	$(MAKE) test
