@@ -89,6 +89,7 @@
     <label>Quotes CSV <input type="file" name="quotes" accept=".csv,text/csv" required></label>
     <label>Settlement (optional) <input type="date" name="settlement"></label>
     <button type="submit">Run batch</button>
+    <button type="button" id="sample">Load sample data</button>
   </form>
   <p id="batch-status" role="status"></p>
   <p><a id="download" download="prices.csv" hidden>Download results CSV</a></p>
@@ -98,7 +99,7 @@
 <section id="checks" aria-labelledby="h-checks">
   <h2 id="h-checks">Invariants</h2>
   <p id="check-summary" role="status">Running checks.</p>
-  <div class="scroll tall" tabindex="0"><table id="check-table" class="data"><thead><tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col">Value</th><th scope="col">Tolerance</th><th scope="col">Measure</th></tr></thead><tbody></tbody></table></div>
+  <div class="scroll tall" tabindex="0"><table id="check-table" class="data"><thead><tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col">Value</th><th scope="col">Bound</th><th scope="col">Measure</th></tr></thead><tbody></tbody></table></div>
   <button type="button" id="rerun">Run again</button>
 </section>
 </main>

@@ -69,6 +69,30 @@ async function refresh() {
   }
 }
 
+// Round tick values inside [lo, hi], spaced by 1, 2 or 5 times a power of ten.
+function ticks(lo, hi, count) {
+  const raw = (hi - lo) / count || 1;
+  const power = 10 ** Math.floor(Math.log10(raw));
+  const step = power * [1, 2, 5, 10].find((m) => m * power >= raw * (1 - 1e-9));
+  const decimals = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+  const values = [];
+  for (let i = Math.ceil(lo / step - 1e-9); i * step <= hi + step * 1e-9; i++) values.push(i * step);
+  return { values, decimals };
+}
+
+// Month-start dates inside [t0, t1]: whole years in 1-2-5 steps, or months on short spans.
+function dateTicks(t0, t1) {
+  const month = (t) => new Date(t).getUTCFullYear() * 12 + new Date(t).getUTCMonth();
+  const first = month(t0), span = month(t1) - first;
+  const step = [1, 2, 3, 6, 12, 24, 60, 120, 240, 600, 1200].find((s) => span / s <= 8) || 2400;
+  const values = [];
+  for (let m = Math.ceil(first / step) * step; m <= month(t1); m += step) {
+    const t = Date.UTC(Math.floor(m / 12), m % 12, 1);
+    if (t >= t0) values.push({ t, text: new Date(t).toISOString().slice(0, step < 12 ? 7 : 4) });
+  }
+  return values;
+}
+
 function frame(host, label, height) {
   const svg = el("svg", { viewBox: `0 0 1040 ${height}`, role: "img", "aria-label": label });
   $(host).replaceChildren(svg);
@@ -89,9 +113,11 @@ function drawTimeline(data) {
   for (const f of flows) totals[f.accrual_end] = (totals[f.accrual_end] || 0) + f.amount;
   const max = Math.max(...Object.values(totals));
   const h = (v) => Math.sqrt(v / max) * (B - T);
-  for (const share of [0.1, 0.5, 1]) {
-    line(svg, L, B - h(max * share), R, B - h(max * share), "grid");
-    label(svg, L - 8, B - h(max * share) + 4, fmt(max * share, max < 100 ? 2 : 0), "end");
+  // Round values placed on the square-root scale.
+  const scale = ticks(0, max, 5);
+  for (const v of scale.values) {
+    line(svg, L, B - h(v), R, B - h(v), "grid");
+    label(svg, L - 8, B - h(v) + 4, fmt(v, scale.decimals), "end");
   }
   const width = Math.max(1.5, Math.min(14, ((R - L) / Object.keys(totals).length) * 0.55));
   const stacked = {};
@@ -108,9 +134,21 @@ function drawTimeline(data) {
   line(svg, L, B, R, B, "axis");
   line(svg, x(settle), T - 6, x(settle), B, "settle");
   label(svg, x(settle) + 5, T - 6, "settlement", "start");
-  for (let i = 0; i <= 5; i++) {
-    const t = t0 + ((t1 - t0) * i) / 5;
-    label(svg, x(t), B + 22, new Date(t).toISOString().slice(0, 7), i === 5 ? "end" : "middle");
+  for (const tick of dateTicks(t0, t1)) label(svg, x(tick.t), B + 22, tick.text);
+  const callout = (px, py, text, anchor) => svg.append(el("text", { x: px, y: py, "text-anchor": anchor, class: "callout" }, text));
+  // The regular coupon is the most frequent amount; stub coupons differ from it.
+  const coupons = flows.filter((f) => f.kind.toLowerCase() === "coupon");
+  if (coupons.length) {
+    const seen = {};
+    for (const f of coupons) seen[f.amount.toFixed(6)] = (seen[f.amount.toFixed(6)] || 0) + 1;
+    const usual = Object.keys(seen).reduce((a, b) => (seen[b] > seen[a] ? b : a));
+    const regular = coupons.filter((f) => f.amount.toFixed(6) === usual);
+    const pick = regular[Math.floor(regular.length / 2)];
+    callout(x(time(pick.accrual_end)), B - h(pick.amount) - 7, `coupon ${fmt(pick.amount, 2)}`, "middle");
+  }
+  const redemption = flows.find((f) => f.kind.toLowerCase() === "redemption");
+  if (redemption) {
+    callout(x(time(redemption.accrual_end)) - width / 2 - 6, T + 12, `redemption ${fmt(redemption.amount, 2)}`, "end");
   }
 }
 
@@ -134,12 +172,12 @@ function drawCurve(data) {
   const lo = min - pad, hi = max + pad;
   const x = (v) => L + ((v - x0) / (x1 - x0)) * (R - L);
   const y = (v) => B - ((v - lo) / (hi - lo)) * (B - T);
-  for (let i = 0; i <= 4; i++) {
-    const v = min + ((max - min) * i) / 4, u = x0 + ((x1 - x0) * i) / 4;
+  const priceTicks = ticks(lo, hi, 5), yieldTicks = ticks(x0 * 100, x1 * 100, 7);
+  for (const v of priceTicks.values) {
     line(svg, L, y(v), R, y(v), "grid");
-    label(svg, L - 8, y(v) + 4, fmt(v, 2), "end");
-    label(svg, x(u), B + 22, `${fmt(u * 100, 2)}%`, i === 4 ? "end" : "middle");
+    label(svg, L - 8, y(v) + 4, fmt(v, priceTicks.decimals), "end");
   }
+  for (const u of yieldTicks.values) label(svg, x(u / 100), B + 22, `${fmt(u, yieldTicks.decimals)}%`);
   line(svg, L, B, R, B, "axis");
   label(svg, (L + R) / 2, B + 48, "Yield to maturity");
   const path = (rows, key, cls) => svg.append(el("path", { class: cls, d: rows.map((p, i) => `${i ? "L" : "M"}${x(p.yield)},${y(p[key])}`).join("") }));
@@ -166,20 +204,21 @@ form.elements.basis.addEventListener("change", () => {
 form.addEventListener("submit", (event) => { event.preventDefault(); clearTimeout(timer); refresh(); });
 
 let download = null;
-$("#batch-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
+async function runBatch(sample) {
+  const batchForm = $("#batch-form");
   const status = $("#batch-status"), wrap = $("#batch-wrap"), link = $("#download");
-  const { bonds, quotes } = event.target.elements;
+  const { bonds, quotes } = batchForm.elements;
   wrap.hidden = link.hidden = true;
-  if (!bonds.files.length || !quotes.files.length) {
+  if (!sample && (!bonds.files.length || !quotes.files.length)) {
     status.className = "error"; status.textContent = "Choose both a term-sheet CSV and a quotes CSV.";
     return;
   }
-  const body = new FormData(event.target);
+  const body = new FormData(batchForm);
+  if (sample) { body.delete("bonds"); body.delete("quotes"); }
   if (!body.get("settlement")) body.delete("settlement");
   status.className = ""; status.textContent = "Pricing.";
   try {
-    const data = await call("/batch", { method: "POST", body });
+    const data = await call(sample ? "/batch/sample" : "/batch", { method: "POST", body });
     const { counts, settlement, rejects } = data.summary;
     status.textContent = `Priced ${counts.priced} of ${counts.loaded} bonds, ${counts.rejected} rejected, settlement ${settlement}.`
       + (rejects.length ? ` First rejection: ${rejects[0].bond_id}, ${rejects[0].reason}.` : "")
@@ -200,7 +239,9 @@ $("#batch-form").addEventListener("submit", async (event) => {
   } catch (error) {
     status.className = "error"; status.textContent = error.message;
   }
-});
+}
+$("#batch-form").addEventListener("submit", (event) => { event.preventDefault(); runBatch(false); });
+$("#sample").addEventListener("click", () => runBatch(true));
 
 async function checks() {
   const summary = $("#check-summary");
@@ -213,7 +254,7 @@ async function checks() {
     $("#check-table tbody").replaceChildren(...data.checks.map((c) => {
       const row = el("tr");
       row.append(el("td", {}, c.name), el("td", { class: c.passed ? "pass" : "fail" }, c.passed ? "Pass" : "FAIL"),
-        el("td", {}, c.value.toExponential(3)), el("td", {}, c.tolerance.toExponential(0)), el("td", {}, c.detail));
+        el("td", {}, c.value === 0 ? "0" : c.value.toExponential(3)), el("td", {}, c.tolerance === 0 ? "0" : c.tolerance.toExponential()), el("td", {}, c.detail));
       return row;
     }));
   } catch (error) {

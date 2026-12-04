@@ -106,6 +106,12 @@ def test_batch_results_and_download():
     assert download.text == data["csv"]
 
 
+def test_batch_sample_matches_upload():
+    sample = client.post("/batch/sample")
+    assert sample.status_code == 200
+    assert sample.json()["csv"] == client.post("/batch", files=_files()).json()["csv"]
+
+
 @pytest.mark.parametrize(
     "files",
     [

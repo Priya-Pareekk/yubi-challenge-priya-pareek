@@ -40,6 +40,7 @@ from bondengine.risk import risk_measures
 from bondengine.schedule import StubType
 
 WEB = Path(__file__).resolve().parent / "web"
+SAMPLE_DATA = Path(__file__).resolve().parents[2] / "data"
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 
 BondDate = Annotated[date, Field(ge=date(1900, 1, 1), le=date(2200, 12, 31))]
@@ -214,6 +215,28 @@ def batch(
     format: str = "json",
 ):
     """Run the CLI ``price`` pipeline on two uploaded CSVs; ``?format=csv`` downloads the results."""
+    return _run_batch((bonds, quotes), as_of, settlement, max_age_days, format)
+
+
+@app.post("/batch/sample")
+def batch_sample(
+    as_of: Annotated[BondDate | None, Form()] = None,
+    settlement: Annotated[BondDate | None, Form()] = None,
+    max_age_days: Annotated[int, Form(ge=0, le=36500)] = DEFAULT_MAX_AGE_DAYS,
+    format: str = "json",
+):
+    """Run the same pipeline on the bundled ``data/sample_*.csv``; no upload needed."""
+    return _run_batch(None, as_of, settlement, max_age_days, format)
+
+
+def _run_batch(
+    uploads: tuple[UploadFile, UploadFile] | None,
+    as_of: date | None,
+    settlement: date | None,
+    max_age_days: int,
+    format: str,
+):
+    """Price uploaded CSVs, or the bundled samples when ``uploads`` is None."""
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         args = argparse.Namespace(
@@ -221,8 +244,11 @@ def batch(
             as_of=as_of, settlement=settlement, max_age_days=max_age_days,
         )
         try:
-            _save(bonds, args.bonds)
-            _save(quotes, args.quotes)
+            if uploads is None:
+                args.bonds, args.quotes = SAMPLE_DATA / "sample_bonds.csv", SAMPLE_DATA / "sample_quotes.csv"
+            else:
+                _save(uploads[0], args.bonds)
+                _save(uploads[1], args.quotes)
             with contextlib.redirect_stdout(io.StringIO()):
                 run_price(args)
         except BondEngineError as exc:
@@ -313,7 +339,8 @@ def run_invariants() -> list[dict]:
                f"sha256 {scalar[:16]}"),
         _check("Repeat evaluation hashes identically", float(repeat != scalar), 0.0, "0 means identical"),
         _check("Invalid term sheets raise typed errors", float(rejected.count(False)), 0.0,
-               "accepted among: past maturity, frequency 3, negative face"),
+               ("All 3 rejected" if all(rejected) else f"{rejected.count(False)} of 3 accepted")
+               + ": past maturity, frequency 3, negative face"),
     ]
 
 

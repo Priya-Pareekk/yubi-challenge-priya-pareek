@@ -55,6 +55,7 @@ tr.lead td{font-size:22px;color:var(--accent)}
 figure{margin:0 0 16px}
 .chart svg{display:block;width:100%;height:auto}
 .chart text{font:12px "IBM Plex Mono",monospace;fill:var(--muted)}
+.chart text.callout{fill:var(--ink);paint-order:stroke;stroke:var(--paper);stroke-width:4px}
 .grid{stroke:var(--rule);stroke-width:1}
 .axis{stroke:var(--ink);stroke-width:1}
 .bar{fill:var(--ink)}
