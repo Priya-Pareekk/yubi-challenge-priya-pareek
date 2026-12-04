@@ -16,6 +16,11 @@ Requires Docker and GNU make for `make run` and `make ui`.
 | `make local` | Runs tests, data generation, pricing and benchmark on the local interpreter |
 | `make bench-full` | Local benchmark at 1k, 10k and 100k bonds |
 
+### Without make (Docker only)
+
+- Pipeline (same as `make run`): `docker build -t bondengine .` then `docker run --rm bondengine` (results stay inside the container; add `-v "$(pwd)/results:/app/results"` on Linux/macOS or `-v "${PWD}/results:/app/results"` in PowerShell to keep them).
+- Web UI (same as `make ui`): `docker build --target ui -t bondengine-ui .` then `docker run --rm -p 8000:8000 bondengine-ui`, open http://localhost:8000.
+
 Pricing your own files:
 
 ```bash
