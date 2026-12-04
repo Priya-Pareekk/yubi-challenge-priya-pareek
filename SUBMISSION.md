@@ -1,6 +1,6 @@
 **Submission Header:** Problem 1 – High-Precision Bond Pricing Engine
 **Candidate Name:** Priya Pareek
-**Institution & Roll Identifier:** VIT | [ROLL]
+**Institution & Roll Identifier:** VIT-AP University | 23BCE9243
 **GitHub Repository Link:** https://github.com/Priya-Pareekk/yubi-challenge-priya-pareek
 **Target Commit Hash:** [SHA]
 
@@ -73,4 +73,4 @@ Tool: Claude Code (Opus/Sonnet). Log: `notes/ai_audit.md`.
 **Second:** Brent bracketing could round its bound to exactly −frequency, raising the wrong error for unreachable prices; caught by a regression test.
 
 ---
-Word count: 795
+Word count: 797
