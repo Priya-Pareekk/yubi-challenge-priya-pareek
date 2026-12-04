@@ -7,7 +7,7 @@ Claude Code reads this file at the start of every session. Keep it in the repo r
 - No commits to the submitted branch after the frozen SHA.
 
 ## What we are building
-A deterministic, high-throughput fixed-rate bond pricing engine in Python 3.12:
+A deterministic, high-throughput fixed-rate bond pricing engine in Python 3.11:
 market data in → term-sheet conventions → cash-flow schedule → price/yield → risk/sensitivity → results out.
 
 ## Non-negotiables from the assignment (check every one before submitting)

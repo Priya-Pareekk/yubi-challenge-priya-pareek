@@ -1,4 +1,4 @@
-# Targets: make venv | make test | make run | make bench
+# Targets: make run (Docker) | make local | make venv | make test | make bench
 # Works from PowerShell (GNU make for Windows) and from Linux/macOS shells.
 
 IMAGE ?= bondengine:latest
@@ -16,7 +16,7 @@ PYTHON ?= $(if $(wildcard $(VENV_PY)),$(VENV_PY),$(SYS_PY))
 
 export PYTHONPATH := src
 
-.PHONY: help venv test data price bench bench-full run docker-run clean
+.PHONY: help venv test data price bench bench-full run local clean
 
 help:
 	@echo "make venv       - create .venv and install pinned dev dependencies"
@@ -25,8 +25,8 @@ help:
 	@echo "make price      - price the sample data into results/"
 	@echo "make bench      - latency/throughput benchmark at 1k/10k bonds"
 	@echo "make bench-full - benchmark including 100k bonds"
-	@echo "make run        - test, data, price, bench"
-	@echo "make docker-run - build the Docker image and run it"
+	@echo "make run        - build the Docker image; test, data, price, bench inside it"
+	@echo "make local      - the same pipeline on the local interpreter"
 
 venv:
 	$(SYS_PY) -m venv .venv
@@ -48,14 +48,14 @@ bench-full:
 	$(PYTHON) bench/benchmark.py --sizes 1000 10000 100000
 
 run:
+	docker build -t $(IMAGE) .
+	docker run --rm $(IMAGE)
+
+local:
 	$(MAKE) test
 	$(MAKE) data
 	$(MAKE) price
 	$(MAKE) bench
-
-docker-run:
-	docker build -t $(IMAGE) .
-	docker run --rm $(IMAGE)
 
 clean:
 	$(PYTHON) -c "import shutil; [shutil.rmtree(p, ignore_errors=True) for p in ('.pytest_cache', '.hypothesis', 'build', 'dist', 'results')]"

@@ -7,6 +7,7 @@ image runs it. Price, yield, accrued and duration must agree to 1e-8.
 
 from __future__ import annotations
 
+import os
 from dataclasses import replace
 from datetime import date, timedelta
 
@@ -14,7 +15,10 @@ import pytest
 from hypothesis import assume, given
 from hypothesis import strategies as st
 
-ql = pytest.importorskip("QuantLib", exc_type=ImportError)
+if os.environ.get("REQUIRE_QUANTLIB"):  # set in Docker: a missing QuantLib must fail, not skip
+    import QuantLib as ql
+else:
+    ql = pytest.importorskip("QuantLib", exc_type=ImportError)
 
 from bondengine.cashflows import accrued_interest, timed_flows  # noqa: E402
 from bondengine.daycount import DayCount, day_count, year_fraction  # noqa: E402
