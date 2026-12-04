@@ -2,6 +2,9 @@
 # Works from PowerShell (GNU make for Windows) and from Linux/macOS shells.
 
 IMAGE ?= bondengine:latest
+UI_IMAGE ?= bondengine-ui:latest
+# Skip layer compression and provenance: the image is only run locally.
+BUILD_FLAGS = --provenance=false --output type=image,name=$(IMAGE),compression=uncompressed,unpack=true
 
 ifeq ($(OS),Windows_NT)
 VENV_PY := .venv/Scripts/python.exe
@@ -32,8 +35,8 @@ help:
 	@echo "make price      - price the sample data into results/"
 	@echo "make bench      - latency/throughput benchmark at 1k/10k bonds"
 	@echo "make bench-full - benchmark including 100k bonds"
-	@echo "make run        - build the Docker image; test, data, price, bench; outputs in results/"
-	@echo "make ui         - build the Docker image and serve the web UI on http://localhost:8000"
+	@echo "make run        - build the core image; test (ci profile), data, price, quick bench; outputs in results/"
+	@echo "make ui         - build the UI image, run the API tests, serve the web UI on http://localhost:8000"
 	@echo "make local      - the same pipeline on the local interpreter"
 
 venv:
@@ -56,13 +59,14 @@ bench-full:
 	$(PYTHON) bench/benchmark.py --sizes 1000 10000 100000
 
 run:
-	docker build -t $(IMAGE) .
+	docker build --target core $(BUILD_FLAGS) .
 	$(MKDIR_RESULTS)
 	docker run --rm $(DOCKER_USER) --mount "type=bind,source=$(CURDIR)/results,target=/app/results" $(IMAGE)
 
 ui:
-	docker build -t $(IMAGE) .
-	docker run --rm --init -p 127.0.0.1:8000:8000 $(IMAGE) python -m uvicorn bondengine.api:app --host 0.0.0.0 --port 8000
+	docker build --target ui -t $(UI_IMAGE) .
+	docker run --rm $(UI_IMAGE) python -m pytest -p no:cacheprovider -q tests/test_api.py
+	docker run --rm --init -p 127.0.0.1:8000:8000 $(UI_IMAGE)
 
 local:
 	$(MAKE) test

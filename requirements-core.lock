@@ -1,0 +1,15 @@
+# Lean core image (`make run`): pricing, tests and QuantLib parity. Exact pins,
+# including transitive. No web packages. Keep numpy equal to requirements.lock.
+numpy==2.4.6
+pytest==9.2.0
+# 6.155.7 is the last pure-Python Hypothesis; later releases ship a compiled
+# extension that Windows Smart App Control blocks on dev machines.
+hypothesis==6.155.7
+# Test-only independent reference (tests/test_parity.py); never imported from src/.
+QuantLib==1.44
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+Pygments==2.21.0
+sortedcontainers==2.4.0
+colorama==0.4.6 ; sys_platform == "win32"

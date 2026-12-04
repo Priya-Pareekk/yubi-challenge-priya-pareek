@@ -34,3 +34,7 @@ testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-ra --strict-markers"
 xfail_strict = true
+# Third-party only: starlette 0.50 uses an alias that anyio 4.16 deprecated.
+filterwarnings = [
+    "ignore:The anyio.abc.BlockingPortal alias is deprecated:DeprecationWarning:starlette.testclient",
+]

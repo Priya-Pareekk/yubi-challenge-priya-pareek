@@ -4,9 +4,14 @@ import copy
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 
-from bondengine.api import app
+_REASON = "web dependencies are not in the lean core image; run in the UI image (make ui)"
+pytest.importorskip("fastapi", reason=_REASON)
+pytest.importorskip("httpx", reason=_REASON)
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from bondengine.api import app  # noqa: E402
 
 client = TestClient(app)
 DATA = Path(__file__).resolve().parents[1] / "data"

@@ -25,6 +25,8 @@ from generate_data import AS_OF, SETTLEMENT  # noqa: E402
 
 SIZES = (1_000, 10_000)
 SAMPLES = 5_000
+QUICK_SIZES = (1_000,)
+QUICK_SAMPLES = 500
 
 
 def _cpu() -> str:
@@ -63,11 +65,11 @@ def _percentiles(function, calls) -> dict[str, float]:
     return {"p50_us": round(float(p50), 1), "p95_us": round(float(p95), 1), "p99_us": round(float(p99), 1)}
 
 
-def _latency(function, bonds, values) -> dict[str, dict[str, float]]:
+def _latency(function, bonds, values, samples: int) -> dict[str, dict[str, float]]:
     """Cold: first call on a new instance. Warm: repeat calls after a warm-up pass."""
     n = len(bonds)
-    cold = [(b, SETTLEMENT, values[i % n]) for i, b in enumerate(_fresh(bonds, SAMPLES))]
-    warm = [(bonds[i % n], SETTLEMENT, values[i % n]) for i in range(SAMPLES)]
+    cold = [(b, SETTLEMENT, values[i % n]) for i, b in enumerate(_fresh(bonds, samples))]
+    warm = [(bonds[i % n], SETTLEMENT, values[i % n]) for i in range(samples)]
     result = {"cold": _percentiles(function, cold)}
     for args in warm[:n]:
         function(*args)
@@ -99,7 +101,10 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, default=ROOT / "results")
     parser.add_argument("--sizes", type=int, nargs="+", default=list(SIZES))
+    parser.add_argument("--quick", action="store_true", help="1k bonds and fewer latency samples")
     args = parser.parse_args()
+    sizes = list(QUICK_SIZES) if args.quick else args.sizes
+    samples = QUICK_SAMPLES if args.quick else SAMPLES
     rows = load_market_data(ROOT / "data/sample_bonds.csv", ROOT / "data/sample_quotes.csv", AS_OF)
     bonds = [b for _, b, _ in rows]
     prices = [q.clean_price for *_, q in rows]
@@ -114,10 +119,10 @@ def main() -> None:
             "platform": platform.platform(),
         },
         "latency": {
-            "price_from_yield": _latency(dirty_price, bonds, solved),
-            "yield_from_price": _latency(yield_from_price, bonds, prices),
+            "price_from_yield": _latency(dirty_price, bonds, solved, samples),
+            "yield_from_price": _latency(yield_from_price, bonds, prices, samples),
         },
-        "batch": [_throughput(bonds, prices, size) for size in args.sizes],
+        "batch": [_throughput(bonds, prices, size) for size in sizes],
     }
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "benchmark.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
