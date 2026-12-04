@@ -15,12 +15,18 @@ from bondengine.errors import (
     CalendarError,
     ConvergenceError,
     ConventionError,
+    DuplicateIdError,
     InstrumentError,
+    InvalidValueError,
+    MarketDataError,
+    MissingDataError,
     PricingError,
     ScheduleError,
     SettlementError,
+    StaleQuoteError,
 )
 from bondengine.instrument import FixedRateBond
+from bondengine.marketdata import Quote, load_bonds, load_market_data, load_quotes
 from bondengine.pricing import clean_price, dirty_price, yield_from_price
 from bondengine.risk import RiskMeasures, risk_measures
 from bondengine.schedule import (
@@ -52,6 +58,15 @@ __all__ = [
     "risk_measures",
     "timed_flows",
     "yield_from_price",
+    "DuplicateIdError",
+    "InvalidValueError",
+    "MarketDataError",
+    "MissingDataError",
+    "Quote",
+    "StaleQuoteError",
+    "load_bonds",
+    "load_market_data",
+    "load_quotes",
     "DateGenerationRule",
     "DayCount",
     "HolidayCalendar",

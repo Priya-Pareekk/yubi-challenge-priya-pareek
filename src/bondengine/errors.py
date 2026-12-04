@@ -35,3 +35,23 @@ class PricingError(BondEngineError, ValueError):
 
 class ConvergenceError(BondEngineError, ArithmeticError):
     """The yield solver did not converge within its iteration bounds."""
+
+
+class MarketDataError(BondEngineError, ValueError):
+    """Rejected market-data or term-sheet input file."""
+
+
+class MissingDataError(MarketDataError):
+    """A required file, column, value or matching record is absent."""
+
+
+class InvalidValueError(MarketDataError):
+    """A value is non-numeric, negative, malformed or otherwise unusable."""
+
+
+class StaleQuoteError(MarketDataError):
+    """A quote is older than the allowed age."""
+
+
+class DuplicateIdError(MarketDataError):
+    """The same bond ID appears more than once in a file."""
